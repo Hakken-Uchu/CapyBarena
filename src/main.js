@@ -83,6 +83,12 @@ function play(theme, pool) {
   let state = { round: pool, next: [], idx: 0, eliminated: [], total: pool.length - 1, done: 0, wins: {} };
   const history = [];
   const roundsLeft = n => Math.ceil(Math.log2(Math.max(2, n)));
+  // Phase names by bracket size: 32 entrants = 16es, 16 = 8es, 8 = quarts, 4 = demis, 2 = finale.
+  const phaseName = bracket => bracket <= 2 ? 'Finale' : bracket <= 4 ? 'Demi-finales' : bracket <= 8 ? 'Quarts de finale'
+    : bracket <= 16 ? '8es de finale' : bracket <= 32 ? '16es de finale' : `${bracket / 2}es de finale`;
+  const bracketOf = n => 2 ** roundsLeft(n);
+  const phases = [];
+  for (let b = bracketOf(pool.length); b >= 2; b /= 2) phases.push({ bracket: b, name: phaseName(b) });
 
   function snapshot() { history.push(JSON.stringify(state)); }
   function render() {
@@ -96,9 +102,16 @@ function play(theme, pool) {
     const a = state.round[state.idx * 2], b = state.round[state.idx * 2 + 1];
     if (!b) { state.next.push(a); state.idx++; return render(); }
     const left = roundsLeft(state.round.length);
-    const label = left === 1 ? 'Finale' : left === 2 ? 'Demi-finale' : left === 3 ? 'Quart de finale' : `Tour ${left}`;
+    const currentBracket = bracketOf(state.round.length);
+    const label = phaseName(currentBracket);
+    const duelsInPhase = Math.floor(state.round.length / 2);
+    const phasesHtml = `<ol class="phases" aria-label="Phases du tournoi">${phases.map(p => {
+      const cls = p.bracket > currentBracket ? 'done' : p.bracket === currentBracket ? 'current' : 'todo';
+      return `<li class="${cls}"${cls === 'current' ? ' aria-current="step"' : ''}>${cls === 'done' ? '✓ ' : ''}${p.name}</li>`;
+    }).join('<li class="sep" aria-hidden="true">›</li>')}</ol>`;
     app.innerHTML = header(theme.title) + `<div class="panel">
-      <p class="progress">${label} · Duel ${state.done + 1} / ${state.total}</p>
+      ${phasesHtml}
+      <p class="progress">${label} · Duel ${state.idx + 1} / ${duelsInPhase} de la phase · ${state.done + 1} / ${state.total} au total</p>
       <div class="bar"><i style="width:${state.done / state.total * 100}%"></i></div>
       <div class="duel">
         <button class="fighter" id="fa">${a.img ? `<img src="${esc(a.img)}" alt="">` : ''}${esc(a.name)}</button>

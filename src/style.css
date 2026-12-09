@@ -42,6 +42,11 @@ button{font:inherit;cursor:pointer}
 .fighter:hover{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 12px 28px rgba(0,0,0,.5)}
 .fighter img{max-width:100%;max-height:180px;border-radius:8px;object-fit:cover}
 .vs{align-self:center;font-weight:900;font-size:1.5rem;color:var(--gold);text-shadow:0 2px 0 var(--red-dark),0 0 18px rgba(227,179,65,.45)}
+.phases{list-style:none;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;margin:0 0 14px;padding:0}
+.phases li{border:1px solid rgba(176,141,87,.45);border-radius:999px;padding:5px 12px;font-size:.82rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);background:rgba(23,16,8,.65)}
+.phases li.done{color:var(--sand);border-color:rgba(227,179,65,.55);opacity:.75}
+.phases li.current{color:#fff;background:linear-gradient(180deg,#c1272d,var(--red-dark));border-color:var(--gold);font-weight:800;box-shadow:0 0 0 1px var(--gold),0 4px 14px rgba(163,22,33,.5)}
+.phases li.sep{border:0;background:none;padding:0;color:var(--bronze);font-size:1rem}
 .progress{color:var(--muted);text-align:center;letter-spacing:.05em;text-transform:uppercase}
 .bar{height:10px;background:rgba(0,0,0,.55);border:1px solid rgba(176,141,87,.45);border-radius:99px;overflow:hidden;margin:10px 0 4px}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--red-dark),#c1272d,var(--gold));transition:width .3s}
