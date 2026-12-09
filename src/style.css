@@ -99,3 +99,14 @@ h2{margin-top:0;color:var(--sand)}
 .sticky-actions{position:sticky;bottom:10px;display:flex;gap:10px;flex-wrap:wrap;background:rgba(23,16,8,.92);border:1px solid rgba(176,141,87,.55);border-radius:12px;padding:10px;backdrop-filter:blur(6px);z-index:5}
 .sticky-actions .launch{flex:1;min-width:180px}
 @media(max-width:560px){.library-head input{flex:1 1 100%}.prompt-panel input{flex:1 1 100%}.sticky-actions .btn{flex:1}.sticky-actions .launch{flex:1 1 100%;padding:16px}}
+.fighter-emblem{font-size:2.6rem;font-weight:900;color:var(--gold);border:2px solid rgba(176,141,87,.7);border-radius:50%;width:76px;height:76px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 30%,rgba(227,179,65,.28),rgba(109,20,26,.55));text-shadow:0 2px 0 var(--red-dark)}
+.img-btn img{width:38px;height:38px;border-radius:6px;object-fit:cover}
+.chip-img{background:none;border:0;padding:0;color:var(--sand);font-size:1rem;display:inline-flex;align-items:center;cursor:pointer;min-width:28px;min-height:28px;justify-content:center}
+.chip-img img{width:28px;height:28px}
+.img-editor{border:1px solid var(--gold);border-radius:10px;padding:14px;margin:4px 0 16px;background:rgba(23,16,8,.75)}
+.img-editor-head{display:flex;align-items:center;gap:8px;margin-bottom:10px;color:var(--sand)}
+.img-editor-head .chip-x{margin-left:auto;background:rgba(163,22,33,.75);color:#fff;border:0;border-radius:50%;width:28px;height:28px;cursor:pointer}
+.img-preview{max-width:180px;max-height:180px;border-radius:8px;object-fit:cover;display:block;margin:0 0 12px;border:1px solid rgba(176,141,87,.6)}
+.img-link-row{margin-top:10px;align-items:stretch}
+.img-link-row input{flex:1;margin:0;min-width:0}
+@media(max-width:560px){.img-editor .btn{flex:1}.img-preview{max-width:140px;max-height:140px}}

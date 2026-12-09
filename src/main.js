@@ -4,7 +4,7 @@ import { LIBRARY, BASE_KEYWORDS } from './library.js';
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const shuffle = a => [...a].sort(() => Math.random() - .5);
 function lev(a, b) { const d = Array.from({length: b.length + 1}, (_, i) => i); for (let i = 1; i <= a.length; i++) { let prev = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const tmp = d[j]; d[j] = Math.min(d[j] + 1, d[j-1] + 1, prev + (a[i-1] === b[j-1] ? 0 : 1)); prev = tmp; } } return d[b.length]; }
@@ -23,15 +23,49 @@ function themeScore(query, theme) {
   return score;
 }
 const encodeTheme = theme => btoa(unescape(encodeURIComponent(JSON.stringify({title: theme.title, icon: theme.icon || '⚔️', items: theme.items})))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-const decodeTheme = code => { const b64 = code.replace(/-/g,'+').replace(/_/g,'/'); const data = JSON.parse(decodeURIComponent(escape(atob(b64)))); if (!data.title || !Array.isArray(data.items) || data.items.length < 2) throw new Error('bad'); return { id: 'shared-' + Date.now(), title: String(data.title).slice(0,80), icon: data.icon || '⚔️', items: data.items.filter(i => i && i.name).slice(0,128).map(i => ({name: String(i.name).slice(0,80), ...(i.img && String(i.img).startsWith('data:image/') ? {img: i.img} : {})})) }; };
+const decodeTheme = code => { const b64 = code.replace(/-/g,'+').replace(/_/g,'/'); const data = JSON.parse(decodeURIComponent(escape(atob(b64)))); if (!data.title || !Array.isArray(data.items) || data.items.length < 2) throw new Error('bad'); return { id: 'shared-' + Date.now(), title: String(data.title).slice(0,80), icon: data.icon || '⚔️', items: data.items.filter(i => i && i.name).slice(0,128).map(i => ({name: String(i.name).slice(0,80), ...(i.img && /^(data:image\/|https?:\/\/)/.test(String(i.img)) ? {img: String(i.img)} : {})})) }; };
 async function shareTheme(theme, btn) {
   let payloadTheme = theme;
-  if (encodeTheme(theme).length > 7000) payloadTheme = {...theme, items: theme.items.map(({name}) => ({name}))};
+  if (encodeTheme(theme).length > 7000) payloadTheme = {...theme, items: theme.items.map(it => it.img && !it.img.startsWith('data:') ? it : {name: it.name})};
   const url = location.origin + location.pathname + '?theme=' + encodeTheme(payloadTheme);
   try { if (navigator.share) await navigator.share({title: 'CapyBarena — ' + theme.title, url}); else await navigator.clipboard.writeText(url); if (btn) { const old = btn.textContent; btn.textContent = '✅ Lien copié !'; setTimeout(() => btn.textContent = old, 2000); } }
   catch { prompt('Copie ce lien de partage :', url); }
 }
 
+
+
+// Images are always opt-in: only added by the user, never automatic.
+async function compressImage(file) {
+  const bitmap = await createImageBitmap(file).catch(() => null);
+  let source = bitmap, w, h;
+  if (bitmap) { w = bitmap.width; h = bitmap.height; }
+  else {
+    const url = URL.createObjectURL(file);
+    source = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; });
+    w = source.naturalWidth; h = source.naturalHeight;
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  const scale = Math.min(1, 512 / Math.max(w, h));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(w * scale));
+  canvas.height = Math.max(1, Math.round(h * scale));
+  canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
+  let out = canvas.toDataURL('image/webp', .82);
+  if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', .82);
+  return out;
+}
+function testImageUrl(url) {
+  return new Promise(res => {
+    const im = new Image();
+    const timer = setTimeout(() => res(false), 8000);
+    im.onload = () => { clearTimeout(timer); res(true); };
+    im.onerror = () => { clearTimeout(timer); res(false); };
+    im.src = url;
+  });
+}
+const fighterHtml = item => item.img
+  ? `<img src="${esc(item.img)}" alt="" onerror="this.remove()"><span>${esc(item.name)}</span>`
+  : `<span class="fighter-emblem" aria-hidden="true">Λ</span><span>${esc(item.name)}</span>`;
 
 const MASCOT = `<svg class="mascot" viewBox="0 0 220 170" role="img" aria-label="Mascotte capybara spartiate avec une orange sur la tête">
 <ellipse cx="110" cy="152" rx="82" ry="11" fill="rgba(0,0,0,.45)"/>
@@ -184,9 +218,9 @@ function play(theme, pool) {
       <p class="progress">${label} · Duel ${state.idx + 1} / ${duelsInPhase} de la phase · ${state.done + 1} / ${state.total} au total</p>
       <div class="bar"><i style="width:${state.done / state.total * 100}%"></i></div>
       <div class="duel">
-        <button class="fighter" id="fa">${a.img ? `<img src="${esc(a.img)}" alt="">` : ''}${esc(a.name)}</button>
+        <button class="fighter" id="fa">${fighterHtml(a)}</button>
         <div class="vs">VS</div>
-        <button class="fighter" id="fb">${b.img ? `<img src="${esc(b.img)}" alt="">` : ''}${esc(b.name)}</button>
+        <button class="fighter" id="fb">${fighterHtml(b)}</button>
       </div>
       <div class="row" style="justify-content:center">
         <button class="btn ghost" id="undo" ${history.length ? '' : 'disabled'}>↩️ Annuler</button>
@@ -222,12 +256,12 @@ const podiumHtml = ranking => {
   const medals = ['🥇', '🥈', '🥉'];
   return `<div class="podium">${order.map(i => `
     <div class="pod pod-${i + 1}"><div class="medal">${medals[i]}</div>
-    ${top[i].img ? `<img src="${esc(top[i].img)}" alt="">` : ''}
+    ${top[i].img ? `<img src="${esc(top[i].img)}" alt="" onerror="this.remove()">` : ''}
     <div class="pod-name">${esc(top[i].name)}</div><div class="pod-rank">${rankLabel(i)}</div></div>`).join('')}</div>`;
 };
 const rankingHtml = ranking => podiumHtml(ranking) + `<ol class="ranking">${ranking.map((item, i) => `
   <li class="${i < 3 ? 'top' : ''}"><span class="rank">${rankLabel(i)}</span>
-  ${item.img ? `<img src="${esc(item.img)}" alt="">` : ''}<span>${esc(item.name)}</span></li>`).join('')}</ol>`;
+  ${item.img ? `<img src="${esc(item.img)}" alt="" onerror="this.remove()">` : ''}<span>${esc(item.name)}</span></li>`).join('')}</ol>`;
 
 function result(theme, ranking, canSave) {
   app.innerHTML = header('Ton classement est prêt !') + `<div class="panel">
@@ -269,6 +303,7 @@ function create() {
   let title = draft.title || '';
   let items = Array.isArray(draft.items) ? draft.items : [];
   let pendingImg = null;
+  let editing = null; // -1 = next item, >=0 = items[editing]
   let sizeChoice = 'all';
   app.innerHTML = header('Crée ton propre tournoi') + `<div class="panel create-panel">
     <h2>➕ Nouveau tournoi</h2>
@@ -277,10 +312,12 @@ function create() {
     <label for="one">Ajoute tes éléments</label>
     <div class="add-row">
       <input id="one" placeholder="Tape un élément, Entrée ou +" autocomplete="off" enterkeyhint="done">
-      <label class="img-btn" title="Image optionnelle pour le prochain élément">📷<input id="img" type="file" accept="image/*" hidden></label>
+      <button type="button" class="img-btn" id="pending-img" title="Ajouter une image (optionnel) au prochain élément" aria-label="Ajouter une image au prochain élément">📷</button>
       <button class="btn add-btn" id="add" aria-label="Ajouter">+</button>
     </div>
-    <p class="muted small">Astuce : colle une liste entière, un élément par ligne ou séparés par des virgules, elle est détectée automatiquement. Image optionnelle, jamais obligatoire.</p>
+    <p class="muted small">Astuce : colle une liste entière, un élément par ligne ou séparés par des virgules, elle est détectée automatiquement. Les images sont optionnelles : ajoute-en une avec 📷, depuis ton appareil ou via un lien, jamais automatique.</p>
+    <input id="img-file" type="file" accept="image/*" hidden>
+    <div id="img-editor" class="img-editor" hidden></div>
     <p class="muted" id="msg" aria-live="polite"></p>
     <div class="counter" id="counter"></div>
     <div class="sizes" id="size-choice"></div>
@@ -295,11 +332,16 @@ function create() {
   bindNav();
   const $ = id => app.querySelector(id);
   const persist = () => save('capybarena-draft', {title, items});
+  const currentImg = () => editing === -1 ? pendingImg : items[editing]?.img || null;
   const bracketLabel = n => n < 4 ? `encore ${4-n} élément(s) pour lancer` : n < 8 ? 'bracket de 4 possible' : n < 16 ? 'bracket de 8 possible' : n < 32 ? 'bracket de 16 possible' : 'bracket de 32 possible';
   function render() {
     $('#counter').innerHTML = `<strong>${items.length}</strong> élément(s) · ${bracketLabel(items.length)}`;
-    $('#chips').innerHTML = items.map((it,i) => `<span class="chip item-chip">${it.img ? `<img src="${esc(it.img)}" alt="">` : ''}${esc(it.name)}<button data-remove="${i}" aria-label="Supprimer ${esc(it.name)}">✕</button></span>`).join('') || '<span class="muted">Tes éléments apparaîtront ici. Touche ✕ pour en retirer un.</span>';
-    app.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => { items.splice(+b.dataset.remove,1); persist(); render(); });
+    $('#chips').innerHTML = items.map((it,i) => `<span class="chip item-chip"><button type="button" class="chip-img" data-img-edit="${i}" title="${it.img ? 'Remplacer ou retirer l’image' : 'Ajouter une image (optionnel)'}" aria-label="Image de ${esc(it.name)}">${it.img ? `<img src="${esc(it.img)}" alt="" onerror="this.outerHTML='📷'">` : '📷'}</button>${esc(it.name)}<button data-remove="${i}" aria-label="Supprimer ${esc(it.name)}">✕</button></span>`).join('') || '<span class="muted">Tes éléments apparaîtront ici. 📷 ajoute une image, ✕ retire un élément.</span>';
+    app.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => { items.splice(+b.dataset.remove,1); if (editing === +b.dataset.remove) closeEditor(); persist(); render(); });
+    app.querySelectorAll('[data-img-edit]').forEach(b => b.onclick = () => openEditor(+b.dataset.imgEdit));
+    const pb = $('#pending-img');
+    pb.innerHTML = pendingImg ? `<img src="${esc(pendingImg)}" alt="">` : '📷';
+    pb.classList.toggle('has-img', !!pendingImg);
     const sizes = [8,16,32].filter(n => n <= items.length);
     $('#size-choice').innerHTML = sizes.map(n => `<button data-csize="${n}" class="${sizeChoice===n?'on':''}">${n}</button>`).join('') +
       `<button data-csize="all" class="${sizeChoice==='all'?'on':''}">Tous (${items.length})</button>`;
@@ -327,8 +369,7 @@ function create() {
     const value = $('#one').value;
     if (!value.trim()) return;
     addMany(value.split(/[\n,;]+/), pendingImg);
-    $('#one').value = ''; pendingImg = null; $('#img').value = '';
-    $('.img-btn').classList.remove('has-img');
+    $('#one').value = ''; pendingImg = null; if (editing === -1) closeEditor(); render();
     $('#one').focus();
   };
   $('#title').oninput = e => { title = e.target.value; persist(); };
@@ -338,12 +379,63 @@ function create() {
     const text = (e.clipboardData || window.clipboardData)?.getData('text') || '';
     if (/[\n,;]/.test(text)) { e.preventDefault(); addMany(text.split(/[\n,;]+/)); }
   };
-  $('#img').onchange = () => {
-    const file = $('#img').files[0];
-    if (!file) return;
-    const r = new FileReader();
-    r.onload = () => { pendingImg = r.result; $('.img-btn').classList.add('has-img'); $('#msg').textContent = '📷 Image prête pour le prochain élément ajouté.'; $('#one').focus(); };
-    r.readAsDataURL(file);
+  function closeEditor() { editing = null; const ed = $('#img-editor'); if (ed) { ed.hidden = true; ed.innerHTML = ''; } }
+  function setImage(img) {
+    if (editing === -1) { pendingImg = img; }
+    else if (editing != null && items[editing]) {
+      const prev = items[editing].img;
+      if (img) items[editing].img = img; else delete items[editing].img;
+      if (!persist()) {
+        if (prev) items[editing].img = prev; else delete items[editing].img;
+        $('#msg').textContent = '⚠️ Stockage plein : image trop lourde ou trop d’images. Retire-en une ou utilise un lien.';
+        return false;
+      }
+    }
+    render(); renderEditor();
+    return true;
+  }
+  function renderEditor() {
+    const ed = $('#img-editor');
+    if (editing == null) { ed.hidden = true; ed.innerHTML = ''; return; }
+    const name = editing === -1 ? 'le prochain élément' : items[editing]?.name;
+    if (name == null) return closeEditor();
+    const img = currentImg();
+    ed.hidden = false;
+    ed.innerHTML = `<div class="img-editor-head"><strong>🖼️ Image pour ${esc(name)}</strong><span class="muted small">optionnel</span>
+      <button type="button" class="chip-x" id="img-close" aria-label="Fermer">✕</button></div>
+      ${img ? `<img class="img-preview" src="${esc(img)}" alt="Aperçu">` : '<p class="muted small">Aucune image : la carte texte spartiate sera affichée.</p>'}
+      <div class="row">
+        <button type="button" class="btn ghost" id="img-device">📷 Depuis l’appareil</button>
+        ${img ? '<button type="button" class="btn ghost" id="img-remove">🗑️ Retirer</button>' : ''}
+      </div>
+      <div class="row img-link-row"><input id="img-url" placeholder="…ou colle un lien d’image https://…" inputmode="url" autocomplete="off">
+      <button type="button" class="btn ghost" id="img-url-ok">OK</button></div>`;
+    $('#img-close').onclick = closeEditor;
+    $('#img-device').onclick = () => $('#img-file').click();
+    const rm = $('#img-remove'); if (rm) rm.onclick = () => { setImage(null); $('#msg').textContent = 'Image retirée.'; };
+    const applyUrl = async () => {
+      let url = $('#img-url').value.trim();
+      if (!url) return;
+      if (!/^https?:\/\//i.test(url)) { $('#msg').textContent = '⚠️ Colle un lien d’image complet, commençant par https://'; return; }
+      $('#msg').textContent = 'Vérification du lien…';
+      if (await testImageUrl(url)) { if (setImage(url)) $('#msg').textContent = '✅ Image ajoutée.'; }
+      else $('#msg').textContent = '⚠️ Ce lien ne charge pas d’image. Essaie un autre lien ou une image de l’appareil.';
+    };
+    $('#img-url-ok').onclick = applyUrl;
+    $('#img-url').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); applyUrl(); } };
+    ed.scrollIntoView({behavior:'smooth', block:'nearest'});
+  }
+  function openEditor(i) { editing = i; renderEditor(); }
+  $('#pending-img').onclick = () => openEditor(-1);
+  $('#img-file').onchange = async () => {
+    const file = $('#img-file').files[0];
+    $('#img-file').value = '';
+    if (!file || editing == null) return;
+    $('#msg').textContent = 'Compression de l’image…';
+    try {
+      const data = await compressImage(file);
+      if (setImage(data)) $('#msg').textContent = editing === -1 ? '📷 Image prête pour le prochain élément ajouté.' : '✅ Image ajoutée.';
+    } catch { $('#msg').textContent = '⚠️ Impossible de lire cette image.'; }
   };
   const buildTheme = () => ({id:'custom-'+Date.now(), title: title.trim() || 'Mon tournoi', icon:'⚔️', items:[...items]});
   $('#share').onclick = e => shareTheme(buildTheme(), e.currentTarget);

@@ -12,7 +12,7 @@ Deux éléments s'affrontent en duel, tu tapes sur ton préféré, et le classem
 - **Duels** : tape sur ton préféré, bouton **Annuler** pour revenir en arrière.
 - **Classement classique** du 1er au dernier, podium pour les trois premiers, généré selon le tour d'élimination puis le nombre de victoires.
 - **Mes classements** : enregistre tes résultats (stockés dans le navigateur, localStorage).
-- **Créer ton tournoi (mobile d'abord)** : un seul écran, ajout par Entrée ou bouton +, collage en masse détecté (lignes ou virgules), compteur et bracket possible en direct, suppression en un tap, doublons ignorés, image optionnelle, bouton Lancer toujours visible dès 4 éléments, brouillon sauvegardé automatiquement.
+- **Créer ton tournoi (mobile d'abord)** : un seul écran, ajout par Entrée ou bouton +, collage en masse détecté (lignes ou virgules), compteur et bracket possible en direct, suppression en un tap, doublons ignorés, images 100 % optionnelles et ajoutées par la personne (📷 sur chaque élément : depuis l’appareil, compressée dans le navigateur, ou lien d’image ; aperçu, remplacement et retrait en un tap ; aucune image automatique sur les thèmes préparés), bouton Lancer toujours visible dès 4 éléments, brouillon sauvegardé automatiquement.
 
 ## Lancer en local
 
