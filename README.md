@@ -4,13 +4,15 @@ Deux éléments s'affrontent en duel, tu tapes sur ton préféré, et le classem
 
 ## Fonctionnalités
 
-- **Thèmes basiques grand public** : Jeux de société, Musique, Bouffe, Boissons, Fast-food, Films, Séries, Mangas, Jeux vidéo, Sports, Animaux, Desserts, plus Ma collection de jeux de société (62 jeux) en bonus.
+- **61 thèmes préparés** : les thèmes basiques (jeux de société, musique, bouffe, boissons, fast-food, films, séries, mangas, jeux vidéo, sports, animaux, desserts, collection MyLudo) plus une grande bibliothèque de variantes (jeux vidéo rétro, consoles, musique par décennie/genre, cuisines du monde, films par genre, animés, villes, pays, métiers, couleurs, marques, applis…).
+- **Décris ton thème** : écris par exemple « je veux un thème jeux vidéo rétro », choisis 8/16/32 éléments, le site trouve le thème préparé le plus proche (mots-clés, synonymes, tolérance aux fautes et accents) ou propose les 3 plus proches. Aucune IA payante.
+- **Partage de thèmes perso** : bouton 🔗 qui génère un lien encodant le thème ; la personne qui l'ouvre le récupère dans sa bibliothèque locale. Pas de bibliothèque publique centralisée (pas de modération possible sans backend dédié).
 - **DA arène antique / spartiate** : bronze, rouge sombre, pierre et sable, mascotte capybara spartiate (casque à crête, cape rouge, bouclier et lance, orange sur la tête).
 - **Taille de bracket** au choix : 8, 16, 32 ou tous les éléments.
 - **Duels** : tape sur ton préféré, bouton **Annuler** pour revenir en arrière.
 - **Classement classique** du 1er au dernier, podium pour les trois premiers, généré selon le tour d'élimination puis le nombre de victoires.
 - **Mes classements** : enregistre tes résultats (stockés dans le navigateur, localStorage).
-- **Créer ton tournoi** : titre + éléments en texte en masse (un par ligne) ou un par un, avec image optionnelle par élément. Tes tournois sont stockés localement et supprimables.
+- **Créer ton tournoi (mobile d'abord)** : un seul écran, ajout par Entrée ou bouton +, collage en masse détecté (lignes ou virgules), compteur et bracket possible en direct, suppression en un tap, doublons ignorés, image optionnelle, bouton Lancer toujours visible dès 4 éléments, brouillon sauvegardé automatiquement.
 
 ## Lancer en local
 

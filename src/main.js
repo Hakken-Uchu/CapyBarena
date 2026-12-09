@@ -1,9 +1,37 @@
 import { THEMES } from './themes.js';
+import { LIBRARY, BASE_KEYWORDS } from './library.js';
 
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const shuffle = a => [...a].sort(() => Math.random() - .5);
+function lev(a, b) { const d = Array.from({length: b.length + 1}, (_, i) => i); for (let i = 1; i <= a.length; i++) { let prev = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const tmp = d[j]; d[j] = Math.min(d[j] + 1, d[j-1] + 1, prev + (a[i-1] === b[j-1] ? 0 : 1)); prev = tmp; } } return d[b.length]; }
+const STOP = new Set('je veux un une des de du la le les theme themes sur avec pour moi cree creer tournoi classement meilleur meilleure top'.split(' '));
+function themeScore(query, theme) {
+  const q = norm(query), words = q.split(' ').filter(w => w && !STOP.has(w));
+  const hay = norm(theme.title + ' ' + (theme.keywords || BASE_KEYWORDS[theme.id] || ''));
+  const hayWords = hay.split(' ');
+  let score = 0;
+  if (q && hay.includes(q)) score += 30;
+  for (const w of words) {
+    if (hayWords.includes(w)) score += 10;
+    else if (hayWords.some(h => h.startsWith(w) || w.startsWith(h))) score += 6;
+    else if (w.length >= 4 && hayWords.some(h => Math.abs(h.length - w.length) <= 2 && lev(w, h) <= (w.length > 6 ? 2 : 1))) score += 5;
+  }
+  return score;
+}
+const encodeTheme = theme => btoa(unescape(encodeURIComponent(JSON.stringify({title: theme.title, icon: theme.icon || '⚔️', items: theme.items})))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const decodeTheme = code => { const b64 = code.replace(/-/g,'+').replace(/_/g,'/'); const data = JSON.parse(decodeURIComponent(escape(atob(b64)))); if (!data.title || !Array.isArray(data.items) || data.items.length < 2) throw new Error('bad'); return { id: 'shared-' + Date.now(), title: String(data.title).slice(0,80), icon: data.icon || '⚔️', items: data.items.filter(i => i && i.name).slice(0,128).map(i => ({name: String(i.name).slice(0,80), ...(i.img && String(i.img).startsWith('data:image/') ? {img: i.img} : {})})) }; };
+async function shareTheme(theme, btn) {
+  let payloadTheme = theme;
+  if (encodeTheme(theme).length > 7000) payloadTheme = {...theme, items: theme.items.map(({name}) => ({name}))};
+  const url = location.origin + location.pathname + '?theme=' + encodeTheme(payloadTheme);
+  try { if (navigator.share) await navigator.share({title: 'CapyBarena — ' + theme.title, url}); else await navigator.clipboard.writeText(url); if (btn) { const old = btn.textContent; btn.textContent = '✅ Lien copié !'; setTimeout(() => btn.textContent = old, 2000); } }
+  catch { prompt('Copie ce lien de partage :', url); }
+}
+
 
 const MASCOT = `<svg class="mascot" viewBox="0 0 220 170" role="img" aria-label="Mascotte capybara spartiate avec une orange sur la tête">
 <ellipse cx="110" cy="152" rx="82" ry="11" fill="rgba(0,0,0,.45)"/>
@@ -35,26 +63,67 @@ function bindNav() {
   app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => ({ home, create, mine })[b.dataset.go]());
 }
 
-function allThemes() { return [...THEMES, ...load('capybarena-custom', [])]; }
+function allThemes() { return [...THEMES, ...LIBRARY, ...load('capybarena-custom', [])]; }
 
 function home() {
   const custom = load('capybarena-custom', []);
+  let promptSize = 16;
   app.innerHTML = header('Deux éléments entrent dans l\'arène, un seul en ressort. À la fin, ton classement complet se génère tout seul, du 1er au dernier.') +
-    `<div class="grid">${allThemes().map(th => `
+    `<div class="panel prompt-panel">
+      <h2>✨ Décris ton thème</h2>
+      <p class="muted">Écris ce que tu veux, on trouve le thème préparé le plus proche dans la bibliothèque. Ex : « je veux un thème jeux vidéo rétro ».</p>
+      <div class="row"><input id="prompt" placeholder="Je veux un thème…" autocomplete="off">
+      <div class="sizes prompt-sizes">${[8,16,32].map(n => `<button data-psize="${n}" class="${n===16?'on':''}">${n}</button>`).join('')}</div></div>
+      <div class="row"><button class="btn" id="prompt-go">⚔️ Créer mon tournoi</button></div>
+      <div id="prompt-result"></div>
+      <div class="suggestions">${['Jeux vidéo rétro','Cuisine italienne','Films d’horreur','Animaux sauvages','Rap français','Fromages'].map(x=>`<button class="chip" data-suggest="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+    </div>
+    <div class="row library-head"><h2>🏟️ Bibliothèque (${allThemes().length} thèmes)</h2><input id="filter" placeholder="🔎 Rechercher un thème…" autocomplete="off"></div>
+    <div class="grid" id="theme-grid"></div>`;
+  bindNav();
+  const grid = app.querySelector('#theme-grid');
+  const renderGrid = filter => {
+    const f = norm(filter);
+    const list = allThemes().filter(th => !f || norm(th.title + ' ' + (th.keywords || BASE_KEYWORDS[th.id] || '')).includes(f));
+    grid.innerHTML = list.length ? list.map(th => `
       <div class="card" role="button" tabindex="0" data-theme="${esc(th.id)}">
-        ${custom.some(c => c.id === th.id) ? `<button class="del" data-del="${esc(th.id)}" title="Supprimer" aria-label="Supprimer">🗑️</button>` : ''}
+        ${custom.some(c => c.id === th.id) ? `<button class="del" data-share="${esc(th.id)}" title="Partager" aria-label="Partager">🔗</button><button class="del" data-del="${esc(th.id)}" title="Supprimer" aria-label="Supprimer">🗑️</button>` : ''}
         <div class="icon">${esc(th.icon || '⚔️')}</div><h3>${esc(th.title)}</h3>
         <p>${th.items.length} éléments</p>
-      </div>`).join('')}</div>`;
-  bindNav();
-  app.querySelectorAll('[data-theme]').forEach(c => {
-    const open = () => setup(allThemes().find(t => t.id === c.dataset.theme));
-    c.onclick = e => { if (!e.target.closest('[data-del]')) open(); };
-    c.onkeydown = e => { if (e.key === 'Enter') open(); };
-  });
-  app.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
-    if (confirm('Supprimer ce tournoi ?')) { save('capybarena-custom', load('capybarena-custom', []).filter(t => t.id !== b.dataset.del)); home(); }
-  });
+      </div>`).join('') : '<p class="muted">Aucun thème ne correspond à cette recherche.</p>';
+    grid.querySelectorAll('[data-theme]').forEach(c => {
+      const open = () => setup(allThemes().find(t => t.id === c.dataset.theme));
+      c.onclick = e => { if (!e.target.closest('[data-del],[data-share]')) open(); };
+      c.onkeydown = e => { if (e.key === 'Enter') open(); };
+    });
+    grid.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+      if (confirm('Supprimer ce tournoi ?')) { save('capybarena-custom', load('capybarena-custom', []).filter(t => t.id !== b.dataset.del)); home(); }
+    });
+    grid.querySelectorAll('[data-share]').forEach(b => b.onclick = () => shareTheme(allThemes().find(t => t.id === b.dataset.share), b));
+  };
+  renderGrid('');
+  app.querySelector('#filter').oninput = e => renderGrid(e.target.value);
+  app.querySelectorAll('[data-psize]').forEach(b => b.onclick = () => { promptSize = +b.dataset.psize; app.querySelectorAll('[data-psize]').forEach(x => x.classList.toggle('on', x === b)); });
+  const launchPrompt = () => {
+    const q = app.querySelector('#prompt').value.trim();
+    const box = app.querySelector('#prompt-result');
+    if (!q) { box.innerHTML = '<p class="muted">Décris d’abord le thème que tu veux.</p>'; return; }
+    const ranked = allThemes().map(th => ({th, score: themeScore(q, th)})).sort((a,b) => b.score - a.score);
+    const best = ranked[0], second = ranked[1];
+    if (best.score >= 10 && best.score >= second.score + 5) {
+      play(best.th, shuffle(best.th.items).slice(0, Math.min(promptSize, best.th.items.length)));
+      return;
+    }
+    box.innerHTML = `<p class="muted">Pas de correspondance évidente. Choisis le thème le plus proche :</p>
+      <div class="row">${ranked.slice(0,3).map(({th}) => `<button class="btn ghost" data-choice="${esc(th.id)}">${esc(th.icon || '⚔️')} ${esc(th.title)}</button>`).join('')}</div>`;
+    box.querySelectorAll('[data-choice]').forEach(b => b.onclick = () => {
+      const th = allThemes().find(t => t.id === b.dataset.choice);
+      play(th, shuffle(th.items).slice(0, Math.min(promptSize, th.items.length)));
+    });
+  };
+  app.querySelector('#prompt-go').onclick = launchPrompt;
+  app.querySelector('#prompt').onkeydown = e => { if (e.key === 'Enter') launchPrompt(); };
+  app.querySelectorAll('[data-suggest]').forEach(b => b.onclick = () => { app.querySelector('#prompt').value = b.dataset.suggest; launchPrompt(); });
 }
 
 function setup(theme) {
@@ -66,8 +135,9 @@ function setup(theme) {
     <div class="sizes">${sizes.map(n => `<button data-size="${n}" class="${n === size ? 'on' : ''}">${n}</button>`).join('')}
     <button data-size="all" class="${size === theme.items.length ? 'on' : ''}">Tous (${theme.items.length})</button></div>
     <div class="row"><button class="btn" id="start">⚔️ Entrer dans l'arène</button>
-    <button class="btn ghost" data-go="home">Retour</button></div></div>`;
+    <button class="btn ghost" id="share-theme">🔗 Partager</button><button class="btn ghost" data-go="home">Retour</button></div></div>`;
   bindNav();
+  app.querySelector('#share-theme').onclick = e => shareTheme(theme, e.currentTarget);
   app.querySelectorAll('[data-size]').forEach(b => b.onclick = () => {
     size = b.dataset.size === 'all' ? theme.items.length : +b.dataset.size;
     app.querySelectorAll('[data-size]').forEach(x => x.classList.toggle('on', x === b));
@@ -195,37 +265,107 @@ function mine() {
 }
 
 function create() {
-  let items = [];
-  app.innerHTML = header('Crée ton propre tournoi') + `<div class="panel">
+  const draft = load('capybarena-draft', {title:'', items:[]});
+  let title = draft.title || '';
+  let items = Array.isArray(draft.items) ? draft.items : [];
+  let pendingImg = null;
+  let sizeChoice = 'all';
+  app.innerHTML = header('Crée ton propre tournoi') + `<div class="panel create-panel">
     <h2>➕ Nouveau tournoi</h2>
-    <label for="title">Titre</label><input id="title" placeholder="Ex : Meilleures pizzas">
-    <label for="bulk">Éléments en masse (un par ligne)</label>
-    <textarea id="bulk" rows="6" placeholder="Margherita&#10;Regina&#10;Quatre fromages"></textarea>
-    <label>Ou un par un, avec image optionnelle</label>
-    <div class="row"><input id="one" placeholder="Nom de l'élément"><input id="img" type="file" accept="image/*" style="flex:0 1 220px">
-    <button class="btn ghost" id="add">Ajouter</button></div>
-    <p class="muted" id="count">0 élément ajouté un par un</p>
-    <div class="row"><button class="btn" id="create">Créer le tournoi</button>
-    <button class="btn ghost" data-go="home">Annuler</button></div>
-    <p class="muted" id="err"></p></div>`;
+    <label for="title">Titre du thème</label>
+    <input id="title" placeholder="Ex : Meilleures pizzas" value="${esc(title)}" autocomplete="off">
+    <label for="one">Ajoute tes éléments</label>
+    <div class="add-row">
+      <input id="one" placeholder="Tape un élément, Entrée ou +" autocomplete="off" enterkeyhint="done">
+      <label class="img-btn" title="Image optionnelle pour le prochain élément">📷<input id="img" type="file" accept="image/*" hidden></label>
+      <button class="btn add-btn" id="add" aria-label="Ajouter">+</button>
+    </div>
+    <p class="muted small">Astuce : colle une liste entière, un élément par ligne ou séparés par des virgules, elle est détectée automatiquement. Image optionnelle, jamais obligatoire.</p>
+    <p class="muted" id="msg" aria-live="polite"></p>
+    <div class="counter" id="counter"></div>
+    <div class="sizes" id="size-choice"></div>
+    <div class="chips" id="chips"></div>
+    <div class="sticky-actions">
+      <button class="btn launch" id="launch" disabled>⚔️ Lancer le tournoi</button>
+      <button class="btn ghost" id="share" disabled>🔗 Partager</button>
+      <button class="btn ghost" data-go="home">Annuler</button>
+    </div>
+    <p class="muted small">Brouillon sauvegardé automatiquement sur cet appareil.</p>
+  </div>`;
   bindNav();
-  app.querySelector('#add').onclick = () => {
-    const name = app.querySelector('#one').value.trim();
-    if (!name) return;
-    const file = app.querySelector('#img').files[0];
-    const done = img => { items.push(img ? { name, img } : { name }); app.querySelector('#one').value = ''; app.querySelector('#img').value = '';
-      app.querySelector('#count').textContent = `${items.length} élément(s) ajouté(s) un par un : ${items.map(i => i.name).join(', ')}`; };
-    if (file) { const r = new FileReader(); r.onload = () => done(r.result); r.readAsDataURL(file); } else done(null);
+  const $ = id => app.querySelector(id);
+  const persist = () => save('capybarena-draft', {title, items});
+  const bracketLabel = n => n < 4 ? `encore ${4-n} élément(s) pour lancer` : n < 8 ? 'bracket de 4 possible' : n < 16 ? 'bracket de 8 possible' : n < 32 ? 'bracket de 16 possible' : 'bracket de 32 possible';
+  function render() {
+    $('#counter').innerHTML = `<strong>${items.length}</strong> élément(s) · ${bracketLabel(items.length)}`;
+    $('#chips').innerHTML = items.map((it,i) => `<span class="chip item-chip">${it.img ? `<img src="${esc(it.img)}" alt="">` : ''}${esc(it.name)}<button data-remove="${i}" aria-label="Supprimer ${esc(it.name)}">✕</button></span>`).join('') || '<span class="muted">Tes éléments apparaîtront ici. Touche ✕ pour en retirer un.</span>';
+    app.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => { items.splice(+b.dataset.remove,1); persist(); render(); });
+    const sizes = [8,16,32].filter(n => n <= items.length);
+    $('#size-choice').innerHTML = sizes.map(n => `<button data-csize="${n}" class="${sizeChoice===n?'on':''}">${n}</button>`).join('') +
+      `<button data-csize="all" class="${sizeChoice==='all'?'on':''}">Tous (${items.length})</button>`;
+    app.querySelectorAll('[data-csize]').forEach(b => b.onclick = () => { sizeChoice = b.dataset.csize==='all' ? 'all' : +b.dataset.csize; render(); });
+    $('#launch').disabled = items.length < 4;
+    $('#launch').textContent = items.length < 4 ? `⚔️ Lancer le tournoi (${items.length}/4)` : `⚔️ Lancer le tournoi (${sizeChoice==='all'?items.length:sizeChoice})`;
+    $('#share').disabled = items.length < 2;
+  }
+  function addMany(names, img=null) {
+    const existing = new Set(items.map(i => norm(i.name)));
+    let added = 0, dup = 0;
+    for (const raw of names) {
+      const name = String(raw).trim().slice(0,80);
+      if (!name) continue;
+      if (existing.has(norm(name))) { dup++; continue; }
+      existing.add(norm(name));
+      items.push(img && added === 0 ? {name, img} : {name});
+      added++;
+    }
+    $('#msg').textContent = [added ? `${added} élément(s) ajouté(s).` : '', dup ? `${dup} doublon(s) ignoré(s).` : ''].filter(Boolean).join(' ');
+    persist(); render();
+    return added;
+  }
+  const addFromInput = () => {
+    const value = $('#one').value;
+    if (!value.trim()) return;
+    addMany(value.split(/[\n,;]+/), pendingImg);
+    $('#one').value = ''; pendingImg = null; $('#img').value = '';
+    $('.img-btn').classList.remove('has-img');
+    $('#one').focus();
   };
-  app.querySelector('#create').onclick = () => {
-    const title = app.querySelector('#title').value.trim();
-    const bulk = app.querySelector('#bulk').value.split('\n').map(s => s.trim()).filter(Boolean).map(name => ({ name }));
-    const all = [...bulk, ...items];
-    if (!title || all.length < 2) { app.querySelector('#err').textContent = 'Il faut un titre et au moins 2 éléments.'; return; }
-    const theme = { id: 'custom-' + Date.now(), title, icon: '⚔️', items: all };
+  $('#title').oninput = e => { title = e.target.value; persist(); };
+  $('#add').onclick = addFromInput;
+  $('#one').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addFromInput(); } };
+  $('#one').onpaste = e => {
+    const text = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+    if (/[\n,;]/.test(text)) { e.preventDefault(); addMany(text.split(/[\n,;]+/)); }
+  };
+  $('#img').onchange = () => {
+    const file = $('#img').files[0];
+    if (!file) return;
+    const r = new FileReader();
+    r.onload = () => { pendingImg = r.result; $('.img-btn').classList.add('has-img'); $('#msg').textContent = '📷 Image prête pour le prochain élément ajouté.'; $('#one').focus(); };
+    r.readAsDataURL(file);
+  };
+  const buildTheme = () => ({id:'custom-'+Date.now(), title: title.trim() || 'Mon tournoi', icon:'⚔️', items:[...items]});
+  $('#share').onclick = e => shareTheme(buildTheme(), e.currentTarget);
+  $('#launch').onclick = () => {
+    if (items.length < 4) return;
+    const theme = buildTheme();
     const custom = load('capybarena-custom', []); custom.push(theme); save('capybarena-custom', custom);
-    setup(theme);
+    localStorage.removeItem('capybarena-draft');
+    const n = sizeChoice === 'all' ? items.length : Math.min(sizeChoice, items.length);
+    play(theme, shuffle(items).slice(0,n));
   };
+  render();
+  setTimeout(() => $('#title').focus({preventScroll:true}), 50);
 }
 
-home();
+const sharedCode = new URLSearchParams(location.search).get('theme');
+if (sharedCode) {
+  try {
+    const theme = decodeTheme(sharedCode);
+    const custom = load('capybarena-custom', []);
+    if (!custom.some(c => c.title === theme.title && c.items.length === theme.items.length)) { custom.push(theme); save('capybarena-custom', custom); }
+    history.replaceState(null, '', location.pathname);
+    setup(theme);
+  } catch { home(); }
+} else home();
