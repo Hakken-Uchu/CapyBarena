@@ -1,0 +1,198 @@
+import { THEMES } from './themes.js';
+
+const app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+const MASCOT = `<svg class="mascot" viewBox="0 0 200 160" role="img" aria-label="Mascotte capybara avec une orange sur la tête">
+<ellipse cx="100" cy="138" rx="72" ry="12" fill="rgba(0,194,255,.25)"/>
+<rect x="38" y="58" width="124" height="72" rx="34" fill="#a9744f"/>
+<rect x="118" y="74" width="52" height="44" rx="18" fill="#8a5a3b"/>
+<circle cx="62" cy="56" r="13" fill="#8a5a3b"/><circle cx="62" cy="56" r="6" fill="#6e452a"/>
+<circle cx="128" cy="86" r="6" fill="#241610"/>
+<ellipse cx="160" cy="98" rx="6" ry="4" fill="#241610"/>
+<path d="M146 112 q10 6 20 0" stroke="#241610" stroke-width="3" fill="none" stroke-linecap="round"/>
+<circle cx="96" cy="34" r="21" fill="#ff8c1a"/>
+<path d="M96 14 q4-10 16-10 q-2 10-16 10" fill="#37c978"/>
+<path d="M30 142 q18-10 36 0 t36 0 t36 0 t36 0" stroke="#00c2ff" stroke-width="4" fill="none" stroke-linecap="round" opacity=".7"/>
+</svg>`;
+
+const header = sub => `<div class="hero">${MASCOT}<h1><span class="capy">Capy</span><span class="barena">Barena</span></h1><p class="sub">${esc(sub)}</p>
+<div class="nav"><button class="btn ghost" data-go="home">🏟️ Thèmes</button><button class="btn ghost" data-go="create">➕ Créer un tournoi</button><button class="btn ghost" data-go="mine">🏆 Mes tier lists</button></div></div>`;
+
+function bindNav() {
+  app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => ({ home, create, mine })[b.dataset.go]());
+}
+
+function allThemes() { return [...THEMES, ...load('capybarena-custom', [])]; }
+
+function home() {
+  const custom = load('capybarena-custom', []);
+  app.innerHTML = header('Deux éléments entrent dans l\'arène, un seul en ressort. À la fin, ta tier list S → D se génère toute seule.') +
+    `<div class="grid">${allThemes().map(th => `
+      <div class="card" role="button" tabindex="0" data-theme="${esc(th.id)}">
+        ${custom.some(c => c.id === th.id) ? `<button class="del" data-del="${esc(th.id)}" title="Supprimer" aria-label="Supprimer">🗑️</button>` : ''}
+        <div class="icon">${esc(th.icon || '⚔️')}</div><h3>${esc(th.title)}</h3>
+        <p>${th.items.length} éléments</p>
+      </div>`).join('')}</div>`;
+  bindNav();
+  app.querySelectorAll('[data-theme]').forEach(c => {
+    const open = () => setup(allThemes().find(t => t.id === c.dataset.theme));
+    c.onclick = e => { if (!e.target.closest('[data-del]')) open(); };
+    c.onkeydown = e => { if (e.key === 'Enter') open(); };
+  });
+  app.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+    if (confirm('Supprimer ce tournoi ?')) { save('capybarena-custom', load('capybarena-custom', []).filter(t => t.id !== b.dataset.del)); home(); }
+  });
+}
+
+function setup(theme) {
+  let size = Math.min(16, theme.items.length);
+  const sizes = [8, 16, 32].filter(n => n < theme.items.length);
+  app.innerHTML = header(theme.title) + `<div class="panel">
+    <h2>${esc(theme.icon || '⚔️')} ${esc(theme.title)}</h2>
+    <p class="muted">${theme.items.length} éléments. Choisis la taille du tournoi : les éléments sont tirés au sort.</p>
+    <div class="sizes">${sizes.map(n => `<button data-size="${n}" class="${n === size ? 'on' : ''}">${n}</button>`).join('')}
+    <button data-size="all" class="${size === theme.items.length ? 'on' : ''}">Tous (${theme.items.length})</button></div>
+    <div class="row"><button class="btn" id="start">⚔️ Entrer dans l'arène</button>
+    <button class="btn ghost" data-go="home">Retour</button></div></div>`;
+  bindNav();
+  app.querySelectorAll('[data-size]').forEach(b => b.onclick = () => {
+    size = b.dataset.size === 'all' ? theme.items.length : +b.dataset.size;
+    app.querySelectorAll('[data-size]').forEach(x => x.classList.toggle('on', x === b));
+  });
+  app.querySelector('#start').onclick = () => {
+    const pool = [...theme.items].sort(() => Math.random() - .5).slice(0, size);
+    play(theme, pool);
+  };
+}
+
+// Bracket: rounds of duels; loser tier depends on rounds remaining when eliminated.
+function play(theme, pool) {
+  let state = { round: pool, next: [], idx: 0, eliminated: [], total: pool.length - 1, done: 0 };
+  const history = [];
+  const roundsLeft = n => Math.ceil(Math.log2(Math.max(2, n)));
+  const tierOf = left => left >= 4 ? 'D' : ['S', 'A', 'B', 'C'][left] || 'D';
+
+  function snapshot() { history.push(JSON.stringify(state)); }
+  function render() {
+    if (state.round.length === 1 && state.idx >= 1) return finish(state.round[0]);
+    if (state.idx * 2 >= state.round.length) {
+      // odd one out advances automatically
+      if (state.round.length % 2 === 1) state.next.push(state.round[state.round.length - 1]);
+      state = { ...state, round: state.next, next: [], idx: 0 };
+      if (state.round.length === 1) return finish(state.round[0]);
+    }
+    const a = state.round[state.idx * 2], b = state.round[state.idx * 2 + 1];
+    if (!b) { state.next.push(a); state.idx++; return render(); }
+    const left = roundsLeft(state.round.length);
+    const label = left === 1 ? 'Finale' : left === 2 ? 'Demi-finale' : left === 3 ? 'Quart de finale' : `Tour ${left}`;
+    app.innerHTML = header(theme.title) + `<div class="panel">
+      <p class="progress">${label} · Duel ${state.done + 1} / ${state.total}</p>
+      <div class="bar"><i style="width:${state.done / state.total * 100}%"></i></div>
+      <div class="duel">
+        <button class="fighter" id="fa">${a.img ? `<img src="${esc(a.img)}" alt="">` : ''}${esc(a.name)}</button>
+        <div class="vs">VS</div>
+        <button class="fighter" id="fb">${b.img ? `<img src="${esc(b.img)}" alt="">` : ''}${esc(b.name)}</button>
+      </div>
+      <div class="row" style="justify-content:center">
+        <button class="btn ghost" id="undo" ${history.length ? '' : 'disabled'}>↩️ Annuler</button>
+        <button class="btn ghost" data-go="home">Abandonner</button>
+      </div></div>`;
+    bindNav();
+    const pick = (win, lose) => {
+      snapshot();
+      state.next.push(win);
+      state.eliminated.push({ ...lose, tier: tierOf(left) });
+      state.idx++; state.done++;
+      render();
+    };
+    app.querySelector('#fa').onclick = () => pick(a, b);
+    app.querySelector('#fb').onclick = () => pick(b, a);
+    app.querySelector('#undo').onclick = () => { state = JSON.parse(history.pop()); render(); };
+  }
+
+  function finish(champion) {
+    const tiers = { S: [champion], A: [], B: [], C: [], D: [] };
+    state.eliminated.forEach(e => tiers[e.tier].push(e));
+    result(theme, tiers, true);
+  }
+  render();
+}
+
+const TIER_COLORS = { S: '#ff2e9a', A: '#ff8c1a', B: '#ffd23f', C: '#37c978', D: '#00c2ff' };
+const tierHtml = tiers => Object.entries(tiers).map(([lab, items]) => `
+  <div class="tier"><div class="lab" style="background:${TIER_COLORS[lab]}">${lab}</div>
+  <div class="items">${items.length ? items.map(i => `<span class="chip">${i.img ? `<img src="${esc(i.img)}" alt="">` : ''}${esc(i.name)}</span>`).join('') : '<span class="muted">—</span>'}</div></div>`).join('');
+
+function result(theme, tiers, canSave) {
+  app.innerHTML = header('Ta tier list est prête !') + `<div class="panel">
+    <h2>🏆 ${esc(theme.title)}</h2><p class="muted">Champion : <strong>${esc(tiers.S[0]?.name || '')}</strong></p>
+    ${tierHtml(tiers)}
+    <div class="row" style="margin-top:18px">
+      ${canSave ? '<button class="btn" id="save">💾 Enregistrer dans Mes tier lists</button>' : ''}
+      <button class="btn ghost" id="again">🔁 Rejouer</button>
+      <button class="btn ghost" data-go="home">Autres thèmes</button>
+    </div></div>`;
+  bindNav();
+  app.querySelector('#again').onclick = () => setup(theme);
+  const s = app.querySelector('#save');
+  if (s) s.onclick = () => {
+    const mine = load('capybarena-results', []);
+    mine.unshift({ id: Date.now(), title: theme.title, date: new Date().toISOString(), tiers });
+    save('capybarena-results', mine);
+    s.textContent = '✅ Enregistrée !'; s.disabled = true;
+  };
+}
+
+function mine() {
+  const list = load('capybarena-results', []);
+  app.innerHTML = header('Tes tier lists enregistrées') + (list.length ? list.map(r => `
+    <div class="panel" style="margin-bottom:16px">
+      <h2>${esc(r.title)}</h2>
+      <p class="muted">${new Date(r.date).toLocaleDateString('fr-FR')} · Champion : <strong>${esc(r.tiers.S[0]?.name || '')}</strong>
+      <button class="btn ghost" data-delres="${r.id}" style="float:right;padding:6px 14px">🗑️ Supprimer</button></p>
+      ${tierHtml(r.tiers)}
+    </div>`).join('') : '<div class="panel"><p class="muted">Aucune tier list pour le moment. Lance un tournoi !</p></div>');
+  bindNav();
+  app.querySelectorAll('[data-delres]').forEach(b => b.onclick = () => {
+    save('capybarena-results', load('capybarena-results', []).filter(r => r.id !== +b.dataset.delres)); mine();
+  });
+}
+
+function create() {
+  let items = [];
+  app.innerHTML = header('Crée ton propre tournoi') + `<div class="panel">
+    <h2>➕ Nouveau tournoi</h2>
+    <label for="title">Titre</label><input id="title" placeholder="Ex : Meilleures pizzas">
+    <label for="bulk">Éléments en masse (un par ligne)</label>
+    <textarea id="bulk" rows="6" placeholder="Margherita&#10;Regina&#10;Quatre fromages"></textarea>
+    <label>Ou un par un, avec image optionnelle</label>
+    <div class="row"><input id="one" placeholder="Nom de l'élément"><input id="img" type="file" accept="image/*" style="flex:0 1 220px">
+    <button class="btn ghost" id="add">Ajouter</button></div>
+    <p class="muted" id="count">0 élément ajouté un par un</p>
+    <div class="row"><button class="btn" id="create">Créer le tournoi</button>
+    <button class="btn ghost" data-go="home">Annuler</button></div>
+    <p class="muted" id="err"></p></div>`;
+  bindNav();
+  app.querySelector('#add').onclick = () => {
+    const name = app.querySelector('#one').value.trim();
+    if (!name) return;
+    const file = app.querySelector('#img').files[0];
+    const done = img => { items.push(img ? { name, img } : { name }); app.querySelector('#one').value = ''; app.querySelector('#img').value = '';
+      app.querySelector('#count').textContent = `${items.length} élément(s) ajouté(s) un par un : ${items.map(i => i.name).join(', ')}`; };
+    if (file) { const r = new FileReader(); r.onload = () => done(r.result); r.readAsDataURL(file); } else done(null);
+  };
+  app.querySelector('#create').onclick = () => {
+    const title = app.querySelector('#title').value.trim();
+    const bulk = app.querySelector('#bulk').value.split('\n').map(s => s.trim()).filter(Boolean).map(name => ({ name }));
+    const all = [...bulk, ...items];
+    if (!title || all.length < 2) { app.querySelector('#err').textContent = 'Il faut un titre et au moins 2 éléments.'; return; }
+    const theme = { id: 'custom-' + Date.now(), title, icon: '⚔️', items: all };
+    const custom = load('capybarena-custom', []); custom.push(theme); save('capybarena-custom', custom);
+    setup(theme);
+  };
+}
+
+home();
