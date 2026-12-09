@@ -5,21 +5,31 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 
-const MASCOT = `<svg class="mascot" viewBox="0 0 200 160" role="img" aria-label="Mascotte capybara avec une orange sur la tête">
-<ellipse cx="100" cy="138" rx="72" ry="12" fill="rgba(0,194,255,.25)"/>
-<rect x="38" y="58" width="124" height="72" rx="34" fill="#a9744f"/>
-<rect x="118" y="74" width="52" height="44" rx="18" fill="#8a5a3b"/>
-<circle cx="62" cy="56" r="13" fill="#8a5a3b"/><circle cx="62" cy="56" r="6" fill="#6e452a"/>
-<circle cx="128" cy="86" r="6" fill="#241610"/>
-<ellipse cx="160" cy="98" rx="6" ry="4" fill="#241610"/>
-<path d="M146 112 q10 6 20 0" stroke="#241610" stroke-width="3" fill="none" stroke-linecap="round"/>
-<circle cx="96" cy="34" r="21" fill="#ff8c1a"/>
-<path d="M96 14 q4-10 16-10 q-2 10-16 10" fill="#37c978"/>
-<path d="M30 142 q18-10 36 0 t36 0 t36 0 t36 0" stroke="#00c2ff" stroke-width="4" fill="none" stroke-linecap="round" opacity=".7"/>
+const MASCOT = `<svg class="mascot" viewBox="0 0 220 170" role="img" aria-label="Mascotte capybara spartiate avec une orange sur la tête">
+<ellipse cx="110" cy="152" rx="82" ry="11" fill="rgba(0,0,0,.45)"/>
+<path d="M52 62 q-30 34 -22 88 l34 0 q-8-46 4-78 z" fill="#8f1d22"/>
+<path d="M52 62 q-30 34 -22 88 l14 0 q-6-48 6-80 z" fill="#6d141a"/>
+<line x1="176" y1="18" x2="196" y2="150" stroke="#8a5a3b" stroke-width="5" stroke-linecap="round"/>
+<path d="M176 6 l7 20 l-14 0 z" fill="#d9c9a3"/>
+<rect x="44" y="66" width="122" height="70" rx="32" fill="#a9744f"/>
+<rect x="122" y="80" width="52" height="44" rx="18" fill="#8a5a3b"/>
+<circle cx="132" cy="94" r="6" fill="#241610"/>
+<ellipse cx="164" cy="106" rx="6" ry="4" fill="#241610"/>
+<path d="M150 118 q10 6 20 0" stroke="#241610" stroke-width="3" fill="none" stroke-linecap="round"/>
+<path d="M58 78 a52 40 0 0 1 92 -14 l6 22 q-52 -18 -98 10 z" fill="#b08d57"/>
+<path d="M58 78 a52 40 0 0 1 92 -14 l2 8 q-50 -14 -94 12 z" fill="#8c6d3f"/>
+<path d="M64 58 q42 -34 88 -18 q-44 -4 -80 26 z" fill="#a31621"/>
+<path d="M70 50 q38 -24 76 -14" stroke="#c1272d" stroke-width="7" fill="none" stroke-linecap="round"/>
+<circle cx="104" cy="30" r="17" fill="#ff8c1a"/>
+<path d="M104 14 q3-9 14-9 q-2 9-14 9" fill="#5a7d2a"/>
+<circle cx="66" cy="118" r="34" fill="#b08d57" stroke="#6e452a" stroke-width="5"/>
+<circle cx="66" cy="118" r="25" fill="none" stroke="#8c6d3f" stroke-width="3"/>
+<path d="M52 134 L66 104 L80 134" stroke="#8f1d22" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M28 156 q16-8 32 0 t32 0 t32 0 t32 0 t32 0" stroke="#c9a86a" stroke-width="3" fill="none" stroke-linecap="round" opacity=".65"/>
 </svg>`;
 
 const header = sub => `<div class="hero">${MASCOT}<h1><span class="capy">Capy</span><span class="barena">Barena</span></h1><p class="sub">${esc(sub)}</p>
-<div class="nav"><button class="btn ghost" data-go="home">🏟️ Thèmes</button><button class="btn ghost" data-go="create">➕ Créer un tournoi</button><button class="btn ghost" data-go="mine">🏆 Mes tier lists</button></div></div>`;
+<div class="nav"><button class="btn ghost" data-go="home">🏟️ Thèmes</button><button class="btn ghost" data-go="create">➕ Créer un tournoi</button><button class="btn ghost" data-go="mine">🏆 Mes classements</button></div></div>`;
 
 function bindNav() {
   app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => ({ home, create, mine })[b.dataset.go]());
@@ -29,7 +39,7 @@ function allThemes() { return [...THEMES, ...load('capybarena-custom', [])]; }
 
 function home() {
   const custom = load('capybarena-custom', []);
-  app.innerHTML = header('Deux éléments entrent dans l\'arène, un seul en ressort. À la fin, ta tier list S → D se génère toute seule.') +
+  app.innerHTML = header('Deux éléments entrent dans l\'arène, un seul en ressort. À la fin, ton classement complet se génère tout seul, du 1er au dernier.') +
     `<div class="grid">${allThemes().map(th => `
       <div class="card" role="button" tabindex="0" data-theme="${esc(th.id)}">
         ${custom.some(c => c.id === th.id) ? `<button class="del" data-del="${esc(th.id)}" title="Supprimer" aria-label="Supprimer">🗑️</button>` : ''}
@@ -68,12 +78,11 @@ function setup(theme) {
   };
 }
 
-// Bracket: rounds of duels; loser tier depends on rounds remaining when eliminated.
+// Bracket: rounds of duels; final ranking derives from elimination round, then wins.
 function play(theme, pool) {
-  let state = { round: pool, next: [], idx: 0, eliminated: [], total: pool.length - 1, done: 0 };
+  let state = { round: pool, next: [], idx: 0, eliminated: [], total: pool.length - 1, done: 0, wins: {} };
   const history = [];
   const roundsLeft = n => Math.ceil(Math.log2(Math.max(2, n)));
-  const tierOf = left => left >= 4 ? 'D' : ['S', 'A', 'B', 'C'][left] || 'D';
 
   function snapshot() { history.push(JSON.stringify(state)); }
   function render() {
@@ -103,8 +112,9 @@ function play(theme, pool) {
     bindNav();
     const pick = (win, lose) => {
       snapshot();
+      state.wins[win.name] = (state.wins[win.name] || 0) + 1;
       state.next.push(win);
-      state.eliminated.push({ ...lose, tier: tierOf(left) });
+      state.eliminated.push({ ...lose, left, wins: state.wins[lose.name] || 0 });
       state.idx++; state.done++;
       render();
     };
@@ -114,24 +124,34 @@ function play(theme, pool) {
   }
 
   function finish(champion) {
-    const tiers = { S: [champion], A: [], B: [], C: [], D: [] };
-    state.eliminated.forEach(e => tiers[e.tier].push(e));
-    result(theme, tiers, true);
+    const rest = [...state.eliminated].sort((x, y) => x.left - y.left || y.wins - x.wins);
+    result(theme, [champion, ...rest], true);
   }
   render();
 }
 
-const TIER_COLORS = { S: '#ff2e9a', A: '#ff8c1a', B: '#ffd23f', C: '#37c978', D: '#00c2ff' };
-const tierHtml = tiers => Object.entries(tiers).map(([lab, items]) => `
-  <div class="tier"><div class="lab" style="background:${TIER_COLORS[lab]}">${lab}</div>
-  <div class="items">${items.length ? items.map(i => `<span class="chip">${i.img ? `<img src="${esc(i.img)}" alt="">` : ''}${esc(i.name)}</span>`).join('') : '<span class="muted">—</span>'}</div></div>`).join('');
+const rankLabel = i => i === 0 ? '1er' : `${i + 1}e`;
+const rankingOf = r => r.ranking || (r.tiers ? ['S','A','B','C','D'].flatMap(k => r.tiers[k] || []) : []);
+const podiumHtml = ranking => {
+  const top = ranking.slice(0, 3);
+  if (!top.length) return '';
+  const order = top.length === 3 ? [1, 0, 2] : top.map((_, i) => i);
+  const medals = ['🥇', '🥈', '🥉'];
+  return `<div class="podium">${order.map(i => `
+    <div class="pod pod-${i + 1}"><div class="medal">${medals[i]}</div>
+    ${top[i].img ? `<img src="${esc(top[i].img)}" alt="">` : ''}
+    <div class="pod-name">${esc(top[i].name)}</div><div class="pod-rank">${rankLabel(i)}</div></div>`).join('')}</div>`;
+};
+const rankingHtml = ranking => podiumHtml(ranking) + `<ol class="ranking">${ranking.map((item, i) => `
+  <li class="${i < 3 ? 'top' : ''}"><span class="rank">${rankLabel(i)}</span>
+  ${item.img ? `<img src="${esc(item.img)}" alt="">` : ''}<span>${esc(item.name)}</span></li>`).join('')}</ol>`;
 
-function result(theme, tiers, canSave) {
-  app.innerHTML = header('Ta tier list est prête !') + `<div class="panel">
-    <h2>🏆 ${esc(theme.title)}</h2><p class="muted">Champion : <strong>${esc(tiers.S[0]?.name || '')}</strong></p>
-    ${tierHtml(tiers)}
+function result(theme, ranking, canSave) {
+  app.innerHTML = header('Ton classement est prêt !') + `<div class="panel">
+    <h2>🏆 ${esc(theme.title)}</h2><p class="muted">Champion : <strong>${esc(ranking[0]?.name || '')}</strong></p>
+    ${rankingHtml(ranking)}
     <div class="row" style="margin-top:18px">
-      ${canSave ? '<button class="btn" id="save">💾 Enregistrer dans Mes tier lists</button>' : ''}
+      ${canSave ? '<button class="btn" id="save">💾 Enregistrer dans Mes classements</button>' : ''}
       <button class="btn ghost" id="again">🔁 Rejouer</button>
       <button class="btn ghost" data-go="home">Autres thèmes</button>
     </div></div>`;
@@ -140,21 +160,21 @@ function result(theme, tiers, canSave) {
   const s = app.querySelector('#save');
   if (s) s.onclick = () => {
     const mine = load('capybarena-results', []);
-    mine.unshift({ id: Date.now(), title: theme.title, date: new Date().toISOString(), tiers });
+    mine.unshift({ id: Date.now(), title: theme.title, date: new Date().toISOString(), ranking });
     save('capybarena-results', mine);
-    s.textContent = '✅ Enregistrée !'; s.disabled = true;
+    s.textContent = '✅ Enregistré !'; s.disabled = true;
   };
 }
 
 function mine() {
   const list = load('capybarena-results', []);
-  app.innerHTML = header('Tes tier lists enregistrées') + (list.length ? list.map(r => `
+  app.innerHTML = header('Tes classements enregistrés') + (list.length ? list.map(r => `
     <div class="panel" style="margin-bottom:16px">
       <h2>${esc(r.title)}</h2>
-      <p class="muted">${new Date(r.date).toLocaleDateString('fr-FR')} · Champion : <strong>${esc(r.tiers.S[0]?.name || '')}</strong>
+      <p class="muted">${new Date(r.date).toLocaleDateString('fr-FR')} · Champion : <strong>${esc(rankingOf(r)[0]?.name || '')}</strong>
       <button class="btn ghost" data-delres="${r.id}" style="float:right;padding:6px 14px">🗑️ Supprimer</button></p>
-      ${tierHtml(r.tiers)}
-    </div>`).join('') : '<div class="panel"><p class="muted">Aucune tier list pour le moment. Lance un tournoi !</p></div>');
+      ${rankingHtml(rankingOf(r))}
+    </div>`).join('') : '<div class="panel"><p class="muted">Aucun classement pour le moment. Lance un tournoi !</p></div>');
   bindNav();
   app.querySelectorAll('[data-delres]').forEach(b => b.onclick = () => {
     save('capybarena-results', load('capybarena-results', []).filter(r => r.id !== +b.dataset.delres)); mine();
