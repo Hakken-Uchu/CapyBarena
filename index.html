@@ -14,10 +14,11 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="stylesheet" href="/src/style.css">
+<style>@media(max-width:560px){#share-site,#install{padding:8px 9px!important;font-size:12px!important}}</style>
 </head>
 <body>
 <a href="https://uchulab.dev" aria-label="Retour à UchuLab" style="position:fixed;top:12px;left:12px;z-index:9999;display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;font:600 13px/1 system-ui,sans-serif;text-decoration:none;backdrop-filter:blur(6px);box-shadow:0 4px 14px rgba(0,0,0,.35);background:rgba(43,26,16,.85);color:#f3d9a4;border:1px solid #b08d57">← UchuLab</a>
-<button id="install" type="button" aria-describedby="install-help" style="position:fixed;top:12px;right:12px;z-index:9999;display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;font:600 13px/1 system-ui,sans-serif;cursor:pointer;backdrop-filter:blur(6px);box-shadow:0 4px 14px rgba(0,0,0,.35);background:linear-gradient(180deg,#c1272d,#6d141a);color:#f3d9a4;border:1px solid #b08d57">📲 Installer l'app</button>
+<div style="position:fixed;top:12px;right:12px;z-index:9999;display:flex;gap:8px"><button id="share-site" type="button" title="Partager CapyBarena" aria-live="polite" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;font:600 13px/1 system-ui,sans-serif;cursor:pointer;backdrop-filter:blur(6px);box-shadow:0 4px 14px rgba(0,0,0,.35);background:rgba(43,26,16,.85);color:#f3d9a4;border:1px solid #b08d57">🔗 Partager</button><button id="install" type="button" aria-describedby="install-help" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;font:600 13px/1 system-ui,sans-serif;cursor:pointer;backdrop-filter:blur(6px);box-shadow:0 4px 14px rgba(0,0,0,.35);background:linear-gradient(180deg,#c1272d,#6d141a);color:#f3d9a4;border:1px solid #b08d57">📲 Installer l'app</button></div>
 <p id="install-help" role="status" style="display:none;position:fixed;top:52px;right:12px;z-index:9999;max-width:min(320px,calc(100vw - 24px));margin:0;padding:12px 14px;border-radius:12px;font:400 14px/1.45 system-ui,sans-serif;background:rgba(36,28,21,.96);color:#e8dcc0;border:1px solid #b08d57;box-shadow:0 8px 24px rgba(0,0,0,.5)">Dans Chrome, touche <strong>⋮</strong> en haut à droite, puis <strong>Installer l'application</strong> ou <strong>Ajouter à l'écran d'accueil</strong>.</p>
 <div class="bg" aria-hidden="true"></div>
 <main id="app"></main>
@@ -29,6 +30,20 @@ if ('serviceWorker' in navigator) {
 let deferredPrompt = null;
 const installBtn = document.getElementById('install');
 const installHelp = document.getElementById('install-help');
+const shareBtn = document.getElementById('share-site');
+let shareTimer = null;
+shareBtn.addEventListener('click', async () => {
+  const url = 'https://capybarena.vercel.app';
+  if (navigator.share) {
+    try { await navigator.share({ title: 'CapyBarena', url }); return; }
+    catch (error) { if (error && error.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(url); }
+  catch { prompt('Copie ce lien :', url); return; }
+  shareBtn.textContent = '✅ Lien copié';
+  clearTimeout(shareTimer);
+  shareTimer = setTimeout(() => { shareBtn.textContent = '🔗 Partager'; }, 2000);
+});
 window.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault();
   deferredPrompt = event;
