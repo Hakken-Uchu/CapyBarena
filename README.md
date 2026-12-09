@@ -14,6 +14,8 @@ Deux éléments s'affrontent en duel, tu tapes sur ton préféré, et le classem
 - **Mes classements** : enregistre tes résultats (stockés dans le navigateur, localStorage).
 - **Créer ton tournoi (mobile d'abord)** : un seul écran, ajout par Entrée ou bouton +, collage en masse détecté (lignes ou virgules), compteur et bracket possible en direct, suppression en un tap, doublons ignorés, images 100 % optionnelles et ajoutées par la personne (📷 sur chaque élément : depuis l’appareil, compressée dans le navigateur, ou lien d’image ; aperçu, remplacement et retrait en un tap ; aucune image automatique sur les thèmes préparés), bouton Lancer toujours visible dès 4 éléments, brouillon sauvegardé automatiquement.
 
+- **Installable en appli (PWA)** : bouton « 📲 Installer l'app » toujours visible (invite native Chrome si disponible, sinon instructions ⋮ → Installer l'application), manifest standalone aux couleurs bronze/rouge sombre, icônes mascotte spartiate 192/512 + maskable (générées au build par `scripts/generate-icons.mjs`, sans dépendance), service worker network-first (jamais de version périmée en ligne, cache en secours hors-ligne).
+
 ## Lancer en local
 
 ```bash
